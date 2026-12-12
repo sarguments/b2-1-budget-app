@@ -1,0 +1,86 @@
+"""대화형 입력, 옵션, CSV가 함께 쓰는 거래 규칙."""
+
+import re
+from dataclasses import dataclass
+from datetime import date
+from typing import Mapping
+from uuid import uuid4
+
+
+def valid_date(value: str) -> str:
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        try:
+            date.fromisoformat(value)
+            return value
+        except ValueError:
+            pass
+    raise ValueError("날짜는 실제 달력에 있는 YYYY-MM-DD로 입력하세요. 예: 2024-02-29")
+
+
+def valid_month(value: str) -> str:
+    try:
+        valid_date(f"{value}-01")
+    except ValueError:
+        raise ValueError("월은 YYYY-MM으로 입력하세요. 예: 2024-02") from None
+    return value
+
+
+def positive(value: str, label: str = "금액") -> int:
+    if value.isascii() and value.isdecimal():
+        number = int(value)
+        if number > 0:
+            return number
+    raise ValueError(f"{label}은 0보다 큰 정수로 입력하세요.")
+
+
+def category_name(name: str) -> str:
+    if not isinstance(name, str) or not name.strip() or not name.isprintable():
+        raise ValueError("카테고리 이름은 공백이나 제어 문자 없이 입력하세요.")
+    return name.strip()
+
+
+@dataclass(frozen=True)
+class Transaction:
+    id: str
+    date: str
+    type: str
+    category: str
+    amount: int
+    memo: str = ""
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        valid_date(self.date)
+        if self.type not in ("income", "expense"):
+            raise ValueError("타입은 income 또는 expense로 입력하세요.")
+        if category_name(self.category) != self.category:
+            raise ValueError("카테고리 이름의 양 끝 공백을 지워 주세요.")
+        if type(self.amount) is not int or self.amount <= 0:
+            raise ValueError("금액은 양의 정수여야 합니다.")
+        if not isinstance(self.id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", self.id):
+            raise ValueError("거래 ID를 확인하세요.")
+        if not isinstance(self.memo, str) or not isinstance(self.tags, tuple):
+            raise ValueError("메모와 태그 형식을 확인하세요.")
+        for tag in self.tags:
+            if not isinstance(tag, str) or not tag.strip() or "," in tag or not tag.isprintable():
+                raise ValueError("태그를 쉼표로 구분해 입력하세요.")
+
+    @classmethod
+    def from_fields(cls, fields: Mapping[str, str], tx_id: str | None = None) -> "Transaction":
+        """문자열 입력을 저장 가능한 정수와 태그 묶음으로 바꾼다."""
+        return cls(
+            id=tx_id if tx_id is not None else f"TX-{uuid4().hex}",
+            date=fields["date"].strip(),
+            type=fields["type"].strip(),
+            category=category_name(fields["category"]),
+            amount=positive(fields["amount"].strip()),
+            memo=fields.get("memo", ""),
+            tags=tuple(t.strip() for t in fields.get("tags", "").split(",") if t.strip()),
+        )
+
+    def fields(self) -> dict[str, str]:
+        """ID를 제외한 여섯 열. 부분 수정과 CSV 내보내기가 공유한다."""
+        return {
+            "date": self.date, "type": self.type, "category": self.category,
+            "amount": str(self.amount), "memo": self.memo, "tags": ",".join(self.tags),
+        }

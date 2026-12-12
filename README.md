@@ -1,39 +1,129 @@
-# b2-1-budget-app
+# 나만의 용돈 기입장
 
-파일 기반 용돈 기입장 콘솔 앱 (Python 3.10 이상, 표준 라이브러리만 사용).
+터미널에서 수입과 지출을 기록하고 한 달에 얼마를 썼는지 확인하는 개인용 가계부입니다. 금액은 **원 단위의 양의 정수**로 입력합니다. 지출을 기록할 때도 음수를 쓰지 않고 타입을 `expense`로 고릅니다.
 
-## 이 앱의 소재
+로봇 부품이나 교육비를 따로 기록하려면 `category add parts`, `category add edu`처럼 카테고리를 추가할 수 있습니다. 이 이름들은 기본값이 아닙니다.
 
-로봇 학습과 취미 프로젝트에 들어간 지출을 기록하는 용도로 씁니다. 기능·명령·저장 구조는 미션 원문 요구를 그대로 따르고, 소재만 아래처럼 잡습니다.
+## 동료평가: 첫 거래부터 CSV 확인까지
 
-- 기본 카테고리 후보(저장 파일이 비었을 때 자동 생성하는 안을 택할 경우): `parts`(부품), `tools`(장비), `edu`(교육), `transit`(교통), `food`(식비), `etc`(기타)
-- 예시 데이터 소재: 로봇 부품 구매, 키트와 공구, 온라인 강의, 교육장 왕복 교통비
+Python 3.10 이상이 필요합니다. 외부 패키지 설치는 없습니다. 이 README가 있는 폴더에서 아래 순서로 실행하세요. 환경에 따라 `python` 대신 `python3`을 쓰면 됩니다. 시연용 임시 폴더를 새로 쓰므로 기존 가계부에는 영향을 주지 않습니다.
 
-> 이 절의 카테고리와 예시는 구현 전 계획입니다. 실제 명령 예시와 import·export CSV 스키마는 기능을 구현하고 검증한 뒤 이 README에 채웁니다.
-
-## 개발 환경
-Python 3.10 이상과 표준 라이브러리만 사용합니다. 외부 패키지를 설치하지 않습니다.
-
-### 새 환경에서 준비
-
-Git을 설치한 뒤 새 기기에서 저장소를 받습니다.
-
-```bash
-git clone https://github.com/sarguments/b2-1-budget-app.git
-cd b2-1-budget-app
+```sh
+DEMO_DIR="$(mktemp -d)"
+python -m budget_app --help
+python -m budget_app --data-dir "$DEMO_DIR" category list
+python -m budget_app --data-dir "$DEMO_DIR" add
 ```
 
-Python 3.10 이상을 설치한 뒤 저장소 루트에서 실행합니다. 가상환경은 기기마다 새로 만듭니다.
+`add`는 다음 순서로 묻습니다. 메모와 태그가 없으면 각 질문에 엔터를 누르세요.
 
-```bash
-python3 --version
-python3 -m venv .venv
-.venv/bin/python --version
-.venv/bin/python -m budget_app --help
+```text
+날짜(YYYY-MM-DD): 2024-02-29
+타입(income/expense): expense
+카테고리: food
+금액(양수 정수): 7500
+메모(선택): 김치찌개
+태그(쉼표 구분, 선택): 점심,회사
+[저장 완료] id=TX-…
 ```
 
-외부 패키지는 설치하지 않습니다. 기능 명령은 구현·검증한 뒤 추가합니다.
+`TX-…`는 예시입니다. 수정·삭제에는 화면에 나온 **전체 ID**를 씁니다. 방금 기록만 있는 가계부라면 다음 명령의 결과는 지출 7500원, 잔액 -7500원, 사용률 125.0%, 예산 초과 1500원입니다.
 
-## 준비 상태
-패키지 진입점과 도움말 골격을 준비했습니다. 2026-09-23 로컬 Python 3.14.3 가상환경에서 도움말 출력을 확인했습니다.
-거래 기능은 아직 구현하지 않았습니다. 기능은 작성자가 단계별로 직접 구현합니다.
+```sh
+python -m budget_app --data-dir "$DEMO_DIR" budget set --month 2024-02 --amount 6000
+python -m budget_app --data-dir "$DEMO_DIR" summary --month 2024-02 --top 3
+python -m budget_app --data-dir "$DEMO_DIR" export --out "$DEMO_DIR/feb.csv" --month 2024-02
+cat "$DEMO_DIR/feb.csv"
+```
+
+CSV의 헤더 아래에 방금 등록한 거래 한 건이 나와야 합니다. **CSV를 확인한 후** 필요하면 시연용 거래를 지워 보세요.
+
+```sh
+DEMO_ID='여기에-방금-출력된-전체-ID'
+python -m budget_app --data-dir "$DEMO_DIR" delete --id "$DEMO_ID"
+python -m budget_app --data-dir "$DEMO_DIR" list
+```
+
+삭제 후 목록에는 거래가 없고, 앞서 내보낸 CSV는 그대로 남습니다. 아래의 개별 명령도 같은 시연 데이터에 실행하려면 `budget_app` 바로 뒤에 `--data-dir "$DEMO_DIR"`를 넣으세요. 생략하면 기본 폴더 `./data`를 사용합니다. 모든 명령과 하위 명령에서 `--help`를 쓸 수 있습니다.
+
+## 조회와 변경
+
+```sh
+python -m budget_app list --limit 5
+python -m budget_app search --from 2024-02-01 --to 2024-02-29 --type expense --category food --q 찌개 --tag 회사
+python -m budget_app category add 교통비
+python -m budget_app category remove 교통비
+```
+
+- `list`는 기본 20건, `search`는 일치하는 거래 전부를 최신 날짜부터 보여줍니다. 같은 날은 마지막으로 추가하거나 수정한 거래가 먼저 나옵니다.
+- 검색 조건은 필요한 옵션만 골라 씁니다. 여러 조건을 주면 **모두** 맞아야 합니다. 날짜는 양 끝을 포함합니다. 메모는 대소문자 구분 없이 일부만 일치해도 되고, 태그는 한 항목이 정확히 일치해야 합니다.
+- 메모에 줄바꿈이나 탭 같은 제어 문자가 있으면 화면에만 `\n`, `\t`처럼 표시합니다. 검색·저장·CSV 내보내기에는 원래 메모를 씁니다.
+- `category add`와 `category remove`는 이름을 생략하면 직접 물어봅니다. `--name 교통비`처럼 지정해도 됩니다. 사용 중인 카테고리는 거래를 다른 곳으로 옮기거나 삭제한 뒤 지울 수 있습니다.
+- 같은 월에 예산을 다시 설정하면 이전 값을 바꿉니다. 총지출이 예산과 같으면 경고하지 않습니다. 지출 순위의 기본값은 3개이며 같은 금액은 카테고리 이름순입니다.
+
+수정은 **옵션 방식**입니다. 아래의 ID 값은 실제 ID로 바꾸세요. `--date`, `--type`, `--category`, `--amount`, `--memo`, `--tags` 중 지정한 값만 바뀝니다. 메모나 태그를 지울 때는 빈 문자열을 전달합니다. 삭제는 되돌릴 수 없습니다.
+
+```sh
+ID='여기에-전체-ID'
+python -m budget_app update --id "$ID" --amount 8000 --tags "점심,한식" --memo ""
+python -m budget_app delete --id "$ID"
+```
+
+## CSV 가져오기와 내보내기
+
+```sh
+python -m budget_app export --out feb.csv --month 2024-02
+python -m budget_app export --out days.csv --from 2024-02-28 --to 2024-02-29
+python -m budget_app --data-dir ./practice import --from feb.csv
+```
+
+내보낼 때 월 하나 또는 시작일·종료일 쌍을 선택합니다. 조건에 맞는 행이 없어도 헤더는 씁니다. **기존 출력 파일은 교체되므로 새 경로를 권장합니다.** 저장 파일과 심볼릭 링크는 출력 대상으로 쓸 수 없습니다.
+
+UTF-8 CSV에 헤더가 필요합니다. 가져올 때 첫 줄의 BOM도 허용합니다.
+
+```csv
+date,type,category,amount,memo,tags
+2024-02-01,income,salary,500000,월급,
+2024-02-29,expense,food,7500,"김치찌개, 공깃밥","점심,회사"
+```
+
+| 열 | 필수 | 규칙 |
+| --- | --- | --- |
+| date | 예 | 실제 날짜, YYYY-MM-DD |
+| type | 예 | income(수입) 또는 expense(지출) |
+| category | 예 | 가져올 가계부에 등록된 이름 |
+| amount | 예 | 쉼표·소수점 없이 양의 정수 |
+| memo | 아니요 | 문자열. 쉼표가 있으면 큰따옴표로 감싸기 |
+| tags | 아니요 | 쉼표로 구분한 태그. 여러 개면 큰따옴표로 감싸기 |
+
+선택 열은 헤더에서 생략할 수 있습니다. 헤더에 넣었다면 값이 없어도 그 칸은 비워 두세요. 알 수 없는 열이나 중복 열은 받지 않습니다. 한 행이라도 유효하지 않으면 전체 가져오기를 취소합니다. 같은 날짜끼리는 CSV의 행 순서를 유지하며 기존 거래보다 먼저 표시합니다.
+
+CSV에는 거래 ID, 예산, 카테고리 목록이 들어가지 않습니다. **같은 파일을 두 번 가져오면 새 ID로 두 번 등록됩니다.** 다른 사람이 준 CSV를 스프레드시트로 열 때는 메모 등을 텍스트로 취급하세요.
+
+## 저장 파일과 실패 처리
+
+기본 위치는 명령을 실행한 폴더 아래 `./data`입니다. 처음 실행할 때 UTF-8 JSONL 파일 세 개를 만듭니다. 한 줄은 JSON 객체 하나입니다.
+
+| 파일 | 저장하는 내용 |
+| --- | --- |
+| `transactions.jsonl` | 거래 ID, 날짜, 타입, 카테고리, 정수 금액, 메모, 태그 배열. 날짜 내림차순 |
+| `categories.jsonl` | 한 줄에 이름 하나. 예: `{"name":"food"}` |
+| `budgets.jsonl` | 한 줄에 한 달 예산. 예: `{"month":"2024-02","amount":6000}` |
+
+카테고리 파일이 비어 있으면 다음 실행 때 `food`, `transport`, `rent`, `salary`, `etc`를 만듭니다. 오류가 나면 원인과 힌트를 표준 오류로 보내고 0이 아닌 코드로 종료합니다. 정상 종료 코드는 0입니다.
+
+쓸 때에는 같은 폴더의 임시 파일에 끝까지 기록한 뒤 `os.replace`로 교체합니다. 중간에 오류가 나면 원본을 남깁니다. 파일을 직접 편집하면 날짜 순서나 형식이 어긋날 수 있습니다. **동시 수정용 잠금과 자동 백업은 없습니다.** 같은 폴더에는 한 번에 한 명령만 실행하고, 백업할 때는 앱을 멈춘 뒤 세 파일을 함께 복사하세요.
+
+## 코드를 읽는 순서
+
+1. `budget_app/__main__.py`가 `cli.py`의 `main`을 호출합니다. `@handle_errors`는 명령마다 같은 예외 처리를 반복하지 않도록 오류 메시지와 종료 코드를 한곳에서 정합니다.
+2. `model.py`의 `Transaction`은 한 건의 거래입니다. 예를 들어 금액은 `int`, 태그는 `tuple[str, ...]`입니다. 타입 힌트는 예상하는 값의 종류를 보여 주고, 실제 입력 검사는 별도 함수가 합니다.
+3. `service.py`의 `Ledger`는 등록된 카테고리인지 확인하고 검색·변경·합계를 처리합니다. 월별 요약은 거래 목록 대신 합계와 카테고리별 합계만 남깁니다.
+4. `repository.py`의 `iter_transactions(path) -> Iterator[Transaction]`은 `yield`에서 한 건씩 넘기고 다음 요청까지 멈춥니다. 쓰는 쪽에서 날짜순으로 병합해 두므로 `list --limit 5`는 여섯 번째 줄의 UTF-8 디코딩이나 거래 검증까지 진행하지 않습니다. 대신 단건을 바꿀 때도 파일을 다시 써야 합니다.
+5. `exchange.py`는 CSV를 최대 512행씩 정렬하고 임시 파일 두 개씩을 병합합니다. 예를 들어 1,100행은 512·512·76행으로 나눠 정렬하고, 처음 두 묶음을 합친 뒤 나머지 76행과 합칩니다. 마지막에 기존 거래와 한 번 더 병합합니다.
+
+테스트는 실제 가계부가 아닌 임시 폴더에서 실행합니다.
+
+```sh
+python -m unittest discover -v
+```

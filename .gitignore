@@ -8,3 +8,8 @@ data/
 
 # macOS
 .DS_Store
+
+# 로컬 구현의 생성 파일
+*.py[cod]
+/data/
+*.csv
