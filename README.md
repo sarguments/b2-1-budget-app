@@ -120,7 +120,7 @@ CSV에는 거래 ID, 예산, 카테고리 목록이 들어가지 않는다. **�
 
 ## 코드를 읽는 순서
 
-1. `budget_app/__main__.py`가 `cli.py`의 `main`을 호출한다. `@handle_errors`는 명령마다 같은 예외 처리를 반복하지 않도록 오류 메시지와 종료 코드를 한곳에서 정한다.
+1. `budget_app/__main__.py`가 `cli.py`의 `main`을 호출한다. [`arguments.py`](budget_app/arguments.py)는 명령과 옵션을 정의하고, `cli.py`는 입력을 받아 실행하고 결과를 보여 준다. `@handle_errors`는 명령마다 같은 예외 처리를 반복하지 않도록 오류 메시지와 종료 코드를 한곳에서 정한다.
 2. `model.py`의 `Transaction`은 한 건의 거래다. 예를 들어 금액은 `int`, 태그는 `tuple[str, ...]`이다. 타입 힌트는 예상하는 값의 종류를 보여 주고, 실제 입력 검사는 별도 함수가 한다.
 3. `service.py`의 `Ledger`는 등록된 카테고리인지 확인하고 검색·변경·합계를 처리한다. 월별 요약은 거래 목록 대신 합계와 카테고리별 합계만 남긴다.
 4. `repository.py`의 `iter_transactions(path) -> Iterator[Transaction]`은 `yield`에서 한 건씩 넘기고 다음 요청까지 멈춘다. 쓰는 쪽에서 날짜순으로 병합해 두므로 `list --limit 5`는 여섯 번째 줄의 UTF-8 디코딩이나 거래 검증까지 진행하지 않는다. 대신 단건을 바꿀 때도 파일을 다시 써야 한다.
