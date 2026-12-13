@@ -1,4 +1,4 @@
-"""CSV 경계. 가져오는 파일도 한 번에 메모리에 올리지 않는다."""
+"""CSV 거래를 가져오고 내보낸다. 가져올 때는 거래를 묶음으로 나눠 처리한다"""
 
 import csv
 from itertools import islice
@@ -17,6 +17,7 @@ BATCH_SIZE = 512
 
 
 def csv_transactions(source: Path, ledger: Ledger) -> Iterator[Transaction]:
+    """CSV 헤더를 검증하고 유효한 거래를 한 행씩 넘긴다. 오류에는 행 번호를 붙인다"""
     with source.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, strict=True)
         names = reader.fieldnames or []
@@ -33,9 +34,10 @@ def csv_transactions(source: Path, ledger: Ledger) -> Iterator[Transaction]:
 
 
 def import_csv(source: Path, ledger: Ledger) -> int:
-    """묶음별로 정렬한 뒤 1·2·4… 간격으로 이웃 묶음을 합친다."""
+    """CSV 거래를 묶음으로 나눠 날짜 최신순으로 정렬한 뒤, 묶음을 둘씩 합쳐 저장하고 가져온 건수를 반환한다"""
     with TemporaryDirectory(dir=ledger.files.directory) as folder:
         def part(index: int) -> Path:
+            """가져오기 작업 중 정렬 묶음 하나를 저장할 임시 경로를 반환한다"""
             return Path(folder) / f"{index}.jsonl"
 
         rows = csv_transactions(source, ledger)
@@ -61,6 +63,7 @@ def import_csv(source: Path, ledger: Ledger) -> int:
 
 def export_csv(target: Path, ledger: Ledger, *, month: str | None,
                start: str | None, end: str | None) -> int:
+    """조회 기간의 거래를 CSV로 저장해 건수를 반환한다. 원본 저장 파일과 링크는 덮어쓰지 않는다"""
     if month is not None:
         if start is not None or end is not None:
             raise ValueError("--month와 기간 옵션은 함께 사용할 수 없습니다.")

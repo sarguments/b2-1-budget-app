@@ -1,4 +1,4 @@
-"""명령 구문, 대화형 질문, 화면 출력만 담당한다."""
+"""명령 구문, 대화형 질문, 화면 출력만 담당한다"""
 
 import argparse
 import csv
@@ -22,16 +22,17 @@ PROMPTS = {
 
 
 def show_line(message: str, *, error: bool = False) -> None:
-    """외부 입력은 화면에서만 이스케이프한다. 저장하거나 검색할 원문은 바꾸지 않는다."""
+    """외부 입력은 화면에서만 이스케이프한다. 저장하거나 검색할 원문은 바꾸지 않는다"""
     if not message.isprintable():
         message = "".join(ch if ch.isprintable() else repr(ch)[1:-1] for ch in message)
     print(message, file=sys.stderr if error else sys.stdout)
 
 
 def handle_errors(command: Callable[[], None]) -> Callable[[], int]:
-    """모든 명령에 같은 오류 형식과 종료 코드를 적용한다."""
+    """모든 명령에 같은 오류 형식과 종료 코드를 적용한다"""
     @wraps(command)
     def run() -> int:
+        """명령 성공은 0으로, 처리 가능한 예외는 오류와 힌트를 출력한 뒤 1로 돌려준다"""
         try:
             command()
             return 0
@@ -53,20 +54,24 @@ def handle_errors(command: Callable[[], None]) -> Callable[[], int]:
 
 class Parser(argparse.ArgumentParser):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
+        """옵션 약칭을 금지하고 저장 폴더 옵션을 추가한다"""
         super().__init__(*args, allow_abbrev=False, **kwargs)
         self.add_argument("--data-dir", type=Path, default=argparse.SUPPRESS,
                           help="저장 폴더 (기본: ./data)")
 
     def error(self, message: str) -> NoReturn:
+        """인자 오류를 공통 오류 처리기가 받을 수 있는 ValueError로 전달한다"""
         raise ValueError(f"명령 인자를 확인하세요. {message}")
 
 
 def date_options(parser: argparse.ArgumentParser) -> None:
+    """양 끝 날짜를 포함하는 조회 기간 옵션을 추가한다"""
     parser.add_argument("--from", dest="start", help="시작일 YYYY-MM-DD (포함)")
     parser.add_argument("--to", dest="end", help="종료일 YYYY-MM-DD (포함)")
 
 
 def build_parser() -> Parser:
+    """가계부 하위 명령과 각 명령의 인자를 정의한 파서를 반환한다"""
     root = Parser(prog="python -m budget_app", description="나만의 용돈 기입장")
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("add", help="거래 추가", description="날짜, 타입, 카테고리, 금액, 메모, 태그를 차례대로 입력합니다.")
@@ -113,6 +118,7 @@ def build_parser() -> Parser:
 
 
 def show_transactions(rows: Iterable[Transaction]) -> None:
+    """거래를 한 건씩 표시하고 거래가 없으면 그 상태를 알린다"""
     seen = False
     for tx in rows:
         seen = True
@@ -122,6 +128,7 @@ def show_transactions(rows: Iterable[Transaction]) -> None:
 
 
 def show_summary(result: Summary, top: int) -> None:
+    """월 합계와 예산 사용률, 지출 순위를 표시하고 초과 금액을 경고한다"""
     if not result.income and not result.expense:
         show_line("데이터 없음")
     show_line(f"총 수입: {result.income}원")
@@ -137,6 +144,7 @@ def show_summary(result: Summary, top: int) -> None:
 
 
 def category_command(ledger: Ledger, args: argparse.Namespace) -> None:
+    """카테고리를 조회하거나 이름을 받아 실제 저장 목록을 바꾼다"""
     if args.action == "list":
         for name in sorted(ledger.categories):
             show_line(f"- {name}")
@@ -153,6 +161,7 @@ def category_command(ledger: Ledger, args: argparse.Namespace) -> None:
 
 @handle_errors
 def main() -> None:
+    """입력 인자를 해석하고 해당 가계부 명령을 실행한다"""
     args = build_parser().parse_args()
     ledger = Ledger(LedgerFiles(getattr(args, "data_dir", Path("data"))))
     if args.command == "category":

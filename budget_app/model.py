@@ -1,4 +1,4 @@
-"""대화형 입력, 옵션, CSV가 함께 쓰는 거래 규칙."""
+"""가계부 거래 데이터의 구조와 입력 검증 기준"""
 
 import re
 from dataclasses import dataclass
@@ -8,6 +8,7 @@ from uuid import uuid4
 
 
 def valid_date(value: str) -> str:
+    """실제 달력에 있는 YYYY-MM-DD면 입력 문자열을 반환하고, 아니면 ValueError를 발생시킨다"""
     if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
         try:
             date.fromisoformat(value)
@@ -18,6 +19,7 @@ def valid_date(value: str) -> str:
 
 
 def valid_month(value: str) -> str:
+    """그 달의 1일을 검증해 유효한 YYYY-MM 문자열만 반환한다"""
     try:
         valid_date(f"{value}-01")
     except ValueError:
@@ -26,6 +28,7 @@ def valid_month(value: str) -> str:
 
 
 def positive(value: str, label: str = "금액") -> int:
+    """ASCII 십진수로 적힌 양수를 정수로 바꾸고, 0이나 잘못된 입력은 거절한다"""
     if value.isascii() and value.isdecimal():
         number = int(value)
         if number > 0:
@@ -34,6 +37,7 @@ def positive(value: str, label: str = "금액") -> int:
 
 
 def category_name(name: str) -> str:
+    """제어 문자가 없고 비어 있지 않은 이름의 양 끝 공백을 제거한다"""
     if not isinstance(name, str) or not name.strip() or not name.isprintable():
         raise ValueError("카테고리 이름은 공백이나 제어 문자 없이 입력하세요.")
     return name.strip()
@@ -50,6 +54,7 @@ class Transaction:
     tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """거래 생성 시 날짜, 거래 종류, 금액과 필드 형식을 확인한다"""
         valid_date(self.date)
         if self.type not in ("income", "expense"):
             raise ValueError("타입은 income 또는 expense로 입력하세요.")
@@ -67,7 +72,7 @@ class Transaction:
 
     @classmethod
     def from_fields(cls, fields: Mapping[str, str], tx_id: str | None = None) -> "Transaction":
-        """문자열 입력을 저장 가능한 정수와 태그 묶음으로 바꾼다."""
+        """문자열 입력을 저장 가능한 정수와 태그 묶음으로 바꾼다"""
         return cls(
             id=tx_id if tx_id is not None else f"TX-{uuid4().hex}",
             date=fields["date"].strip(),
@@ -79,7 +84,7 @@ class Transaction:
         )
 
     def fields(self) -> dict[str, str]:
-        """ID를 제외한 여섯 열. 부분 수정과 CSV 내보내기가 공유한다."""
+        """ID를 제외한 여섯 열. 부분 수정과 CSV 내보내기가 공유한다"""
         return {
             "date": self.date, "type": self.type, "category": self.category,
             "amount": str(self.amount), "memo": self.memo, "tags": ",".join(self.tags),
