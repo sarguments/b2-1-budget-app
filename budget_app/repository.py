@@ -20,9 +20,11 @@ def atomic_text(target: Path) -> Iterator[TextIO]:
                              newline="", delete=False)
     try:
         with tmp as out:
+            # with 안에서 쓰다가 실패하면 이 지점에서 예외를 받아 원본 교체를 건너뛴다.
             yield out
             out.flush()
             os.fsync(out.fileno())
+        # 같은 파일 시스템에서 완성된 파일로 한 번에 바꿔 독자가 중간 상태를 읽지 않게 한다.
         os.replace(tmp.name, target)
     finally:
         Path(tmp.name).unlink(missing_ok=True)

@@ -99,6 +99,7 @@ def main() -> None:
         fields = {key: input(f"{label}: ") for key, label in PROMPTS.items()}
         show_line(f"[저장 완료] id={ledger.add(fields)}")
     elif args.command == "list":
+        # islice는 요청한 건수에서 멈추므로 다음 거래까지 읽거나 검증하지 않는다.
         show_transactions(islice(ledger.transactions(), positive(args.limit, "개수")))
     elif args.command == "search":
         show_transactions(ledger.search(start=args.start, end=args.end, kind=args.type,

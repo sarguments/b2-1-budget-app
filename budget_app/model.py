@@ -43,6 +43,7 @@ def category_name(name: str) -> str:
     return name.strip()
 
 
+# dataclass가 필드로 생성자를 만들고, frozen=True는 검증을 마친 거래의 필드 재할당을 막는다.
 @dataclass(frozen=True)
 class Transaction:
     id: str

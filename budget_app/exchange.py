@@ -1,6 +1,8 @@
 """CSV 거래를 가져오고 내보낸다. 가져올 때는 거래를 묶음으로 나눠 처리한다"""
 
 import csv
+import os
+from contextlib import contextmanager
 from itertools import islice
 from operator import attrgetter
 from pathlib import Path
@@ -16,9 +18,26 @@ COLUMNS = ("date", "type", "category", "amount", "memo", "tags")
 BATCH_SIZE = 512
 
 
+# @contextmanager 덕분에 이 제너레이터를 with 문에서 쓸 수 있다.
+@contextmanager
+def open_csv(source: Path):
+    """내보낸 긴 필드도 읽을 수 있게 이 파일을 읽는 동안만 CSV 제한을 늘린다."""
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        previous = csv.field_size_limit()
+        # CSV 쓰기에는 필드 길이 제한이 없어도 읽을 때는 긴 메모가 거부될 수 있다.
+        # UTF-8에서는 파일 전체 바이트 수가 가장 긴 필드의 문자 수보다 작을 수 없다.
+        # 이 제한은 다른 CSV 읽기에도 적용되므로 오류가 나도 finally에서 복원한다.
+        csv.field_size_limit(max(previous, os.fstat(stream.fileno()).st_size))
+        try:
+            # with 블록에 파일을 한 번 넘기고 멈춘다. 블록에서 예외가 나도 아래 finally가 실행된다.
+            yield stream
+        finally:
+            csv.field_size_limit(previous)
+
+
 def csv_transactions(source: Path, ledger: Ledger) -> Iterator[Transaction]:
     """CSV 헤더를 검증하고 유효한 거래를 한 행씩 넘긴다. 오류에는 행 번호를 붙인다"""
-    with source.open(encoding="utf-8-sig", newline="") as stream:
+    with open_csv(source) as stream:
         reader = csv.DictReader(stream, strict=True)
         names = reader.fieldnames or []
         if (not set(COLUMNS[:4]) <= set(names) <= set(COLUMNS)
@@ -42,6 +61,7 @@ def import_csv(source: Path, ledger: Ledger) -> int:
 
         rows = csv_transactions(source, ledger)
         count = parts = 0
+        # islice는 현재 위치에서 최대 512건만 꺼낸다. := 로 저장한 묶음이 비면 반복을 끝낸다.
         while batch := list(islice(rows, BATCH_SIZE)):
             batch.sort(key=attrgetter("date"), reverse=True)
             write_transactions(part(parts), batch)

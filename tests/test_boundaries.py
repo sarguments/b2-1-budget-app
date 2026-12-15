@@ -44,6 +44,27 @@ class TerminalOutput(Sandbox):
 
 
 class ByteStreaming(Sandbox):
+    def test_long_memo_survives_csv_round_trip(self):
+        memo = "긴" * 131073
+        tid = self.add(memo=memo)
+        target = self.root / "long.csv"
+        self.cli("export", "--out", target, "--month", "2024-02")
+        self.cli("delete", "--id", tid)
+        self.cli("import", "--from", target)
+        self.assertEqual(json.loads(self.tx.read_text(encoding="utf-8"))["memo"], memo)
+
+    def test_csv_limit_restored_after_parse_error(self):
+        from budget_app.exchange import open_csv
+
+        before = csv.field_size_limit()
+        source = self.root / "broken.csv"
+        source.write_text('"' + "a" * (before + 1), encoding="utf-8")
+        with self.assertRaises(csv.Error):
+            with open_csv(source) as stream:
+                self.assertGreater(csv.field_size_limit(), before)
+                next(csv.reader(stream, strict=True))
+        self.assertEqual(csv.field_size_limit(), before)
+
     def test_limit_precedes_utf8_decoding_of_next_line(self):
         tid = self.add()
         with self.tx.open("ab") as stream:
