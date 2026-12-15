@@ -1,25 +1,20 @@
 # 나만의 용돈 기입장
 
-터미널에서 수입과 지출을 기록하고 한 달에 얼마를 썼는지 확인하는 개인용 가계부다. 금액은 **원 단위의 양의 정수**로 입력한다. 지출을 기록할 때도 음수를 쓰지 않고 타입을 `expense`로 고른다.
+터미널에서 수입과 지출을 기록하고 한 달에 얼마를 썼는지 확인하는 개인용 가계부다.
 
-기본 목록에 없는 카테고리는 `category add <이름>`으로 추가할 수 있다.
+## 식비 7,500원 기록하고 조회하기
 
-**시작점:** 저장소 루트에서 `python -m budget_app`을 실행한다. 진입 파일은 [`budget_app/__main__.py`](budget_app/__main__.py)다.
+이 README가 있는 폴더에서 터미널을 연다.
+기존 가계부와 분리한 임시 폴더(`DEMO_DIR`)에 점심값을 기록한다. 거래를 삭제할 때까지 같은 터미널에서 실행한다.
 
-**검증 상태:** README 예제대로 첫 거래를 입력하고 월별 요약, CSV(쉼표로 열을 구분하는 표 파일) 내보내기와 삭제 결과를 직접 확인한다.
-
-## 첫 거래부터 CSV 확인까지
-
-Python 3.10 이상이 필요하다. 외부 패키지 설치는 없다. 이 README가 있는 폴더에서 아래 순서로 실행한다. 환경에 따라 `python` 대신 `python3`을 쓰면 된다. 시연용 임시 폴더를 새로 쓰므로 기존 가계부에는 영향을 주지 않는다.
+**실행 환경:** Python 3.10 이상.
 
 ```sh
 DEMO_DIR="$(mktemp -d)"
-python -m budget_app --help
-python -m budget_app --data-dir "$DEMO_DIR" category list
 python -m budget_app --data-dir "$DEMO_DIR" add
 ```
 
-`add`는 다음 순서로 묻는다. 메모와 태그가 없으면 각 질문에 엔터를 누른다.
+`add`가 날짜부터 태그까지 차례로 물으면 `:` 오른쪽의 값만 입력한다. 메모와 태그는 엔터로 건너뛸 수 있다.
 
 ```text
 날짜(YYYY-MM-DD): 2024-02-29
@@ -31,38 +26,63 @@ python -m budget_app --data-dir "$DEMO_DIR" add
 [저장 완료] id=TX-…
 ```
 
-`TX-…`는 예시다. 수정·삭제에는 화면에 나온 **전체 ID**를 쓴다. 방금 지출 7,500원만 기록했다면 잔액(수입 합계 − 지출 합계)은 -7,500원이다. 예산 6,000원을 설정하면 사용률은 `7,500 ÷ 6,000 × 100 = 125.0%`이고, 초과액은 `7,500 − 6,000 = 1,500원`이다.
+`list`로 방금 저장한 거래를 확인한다.
+
+```sh
+python -m budget_app --data-dir "$DEMO_DIR" list
+```
+
+목록에 다음 한 줄이 나온다. `TX-…`는 거래 ID를 줄여 쓴 예시다. 수정·삭제에는 화면에 나온 **전체 ID**를 쓴다.
+
+```text
+TX-… | 2024-02-29 | expense | food | 7500 | 김치찌개 | 점심,회사
+```
+
+금액은 **원 단위의 양의 정수**로 입력한다. 지출도 `-7500`이 아니라 `7500`으로 적는다. 거래 타입은 지출이면 `expense`, 수입이면 `income`이다.
+
+## 월 예산과 지출 비교하기
+
+2024년 2월 예산을 6,000원으로 설정하고 `summary`로 그달의 지출을 확인한다.
 
 ```sh
 python -m budget_app --data-dir "$DEMO_DIR" budget set --month 2024-02 --amount 6000
 python -m budget_app --data-dir "$DEMO_DIR" summary --month 2024-02 --top 3
+```
+
+수입 없이 7,500원을 썼으므로 잔액(총수입 − 총지출)은 -7,500원이다. 예산 사용률은 `7,500 ÷ 6,000 × 100 = 125.0%`이고, 초과액은 `7,500 − 6,000 = 1,500원`이다. 화면에는 `[경고] 예산 초과: 1500원`이 표시된다.
+
+## CSV로 내보내고 거래 삭제하기
+
+2월 거래를 CSV(쉼표로 열을 구분하는 표 파일)로 내보내고 내용을 확인한다.
+
+```sh
 python -m budget_app --data-dir "$DEMO_DIR" export --out "$DEMO_DIR/feb.csv" --month 2024-02
 cat "$DEMO_DIR/feb.csv"
 ```
 
-CSV의 헤더 아래에 방금 등록한 거래 한 건이 나와야 한다. **CSV를 확인한 후** 필요하면 시연용 거래를 지워 본다.
+CSV의 첫 줄 아래에 식비 한 건이 나온다. 거래를 삭제하려면 아래 `DEMO_ID`에 앞서 `list`로 확인한 전체 ID를 넣는다.
 
 ```sh
-DEMO_ID='여기에-방금-출력된-전체-ID'
+DEMO_ID='여기에-목록에서-확인한-전체-ID'
 python -m budget_app --data-dir "$DEMO_DIR" delete --id "$DEMO_ID"
 python -m budget_app --data-dir "$DEMO_DIR" list
+cat "$DEMO_DIR/feb.csv"
 ```
 
-삭제 후 목록에는 거래가 없고, 앞서 내보낸 CSV는 그대로 남는다. 아래의 개별 명령도 같은 시연 데이터에 실행하려면 `budget_app` 바로 뒤에 `--data-dir "$DEMO_DIR"`를 넣는다. 생략하면 기본 폴더 `./data`를 사용한다. 모든 명령과 하위 명령에서 `--help`를 쓸 수 있다.
+삭제 후 목록에는 `데이터 없음`이 표시되고, 앞서 내보낸 CSV에는 거래 한 건이 그대로 남는다.
 
 ## 조회와 변경
+
+`python -m budget_app --help`로 전체 명령을 확인한다. 개별 명령과 하위 명령에도 `--help`를 붙일 수 있다. 아래 예시는 기본 폴더 `./data`를 사용한다. 앞서 만든 임시 폴더를 계속 쓰려면 `budget_app` 바로 뒤에 `--data-dir "$DEMO_DIR"`를 넣는다.
 
 ```sh
 python -m budget_app list --limit 5
 python -m budget_app search --from 2024-02-01 --to 2024-02-29 --type expense --category food --q 찌개 --tag 회사
-python -m budget_app category add 교통비
-python -m budget_app category remove 교통비
 ```
 
 - `list`는 기본 20건, `search`는 일치하는 거래 전부를 최신 날짜부터 보여준다. 같은 날은 마지막으로 추가하거나 수정한 거래가 먼저 나온다.
 - 검색 조건은 필요한 옵션만 골라 쓴다. 여러 조건을 주면 **모두** 맞아야 한다. 날짜는 양 끝을 포함한다. 메모는 대소문자 구분 없이 일부만 일치해도 되고, 태그는 한 항목이 정확히 일치해야 한다.
 - 메모에 줄바꿈이나 탭 같은 제어 문자가 있으면 화면에만 `\n`, `\t`처럼 표시한다. 검색·저장·CSV 내보내기에는 원래 메모를 쓴다.
-- `category add`와 `category remove`는 이름을 생략하면 직접 물어본다. `--name 교통비`처럼 지정해도 된다. 사용 중인 카테고리는 거래를 다른 곳으로 옮기거나 삭제한 뒤 지울 수 있다.
 - 같은 월에 예산을 다시 설정하면 이전 값을 바꾼다. 총지출이 예산과 같으면 경고하지 않는다. 지출 순위의 기본값은 3개이며 같은 금액은 카테고리 이름순이다.
 
 수정은 **옵션 방식**이다. 아래의 ID 값은 실제 ID로 바꾼다. `--date`, `--type`, `--category`, `--amount`, `--memo`, `--tags` 중 지정한 값만 바뀐다. 메모나 태그를 지울 때는 빈 문자열을 전달한다. 삭제는 되돌릴 수 없다.
@@ -72,6 +92,18 @@ ID='여기에-전체-ID'
 python -m budget_app update --id "$ID" --amount 8000 --tags "점심,한식" --memo ""
 python -m budget_app delete --id "$ID"
 ```
+
+## 카테고리 관리
+
+`category list`로 등록된 카테고리를 확인한다. 첫 예제의 `food`는 기본 목록에 있다. 목록에 없는 카테고리는 `category add <이름>`으로 추가한다.
+
+```sh
+python -m budget_app category list
+python -m budget_app category add 교통비
+python -m budget_app category remove 교통비
+```
+
+`category add`와 `category remove`는 이름을 생략하면 직접 물어본다. `--name 교통비`처럼 지정해도 된다. 사용 중인 카테고리는 거래를 다른 곳으로 옮기거나 삭제한 뒤 지울 수 있다.
 
 ## CSV 가져오기와 내보내기
 
@@ -122,7 +154,7 @@ CSV에는 거래 ID, 예산, 카테고리 목록이 들어가지 않는다. **�
 
 ## 코드를 읽는 순서
 
-1. `budget_app/__main__.py`가 `cli.py`의 `main`을 호출한다. [`arguments.py`](budget_app/arguments.py)는 명령과 옵션을 정의하고, `cli.py`는 입력을 받아 실행하고 결과를 보여 준다. `@handle_errors`는 명령마다 같은 예외 처리를 반복하지 않도록 오류 메시지와 종료 코드를 한곳에서 정한다.
+1. 진입 파일인 [`budget_app/__main__.py`](budget_app/__main__.py)가 `cli.py`의 `main`을 호출한다. [`arguments.py`](budget_app/arguments.py)는 명령과 옵션을 정의하고, `cli.py`는 입력을 받아 실행하고 결과를 보여 준다. `@handle_errors`는 명령마다 같은 예외 처리를 반복하지 않도록 오류 메시지와 종료 코드를 한곳에서 정한다.
 2. `model.py`의 `Transaction`은 한 건의 거래다. `@dataclass`가 필드 목록으로 생성자를 만들고, 생성자는 `__post_init__`을 호출해 입력을 검사한다. `frozen=True`를 지정해 생성 후 금액 같은 필드를 직접 바꿀 수 없게 했다. 예를 들어 금액은 `int`, 태그는 `tuple[str, ...]`이다. 타입 힌트는 예상하는 값의 종류를 보여 주고, 실제 입력 검사는 별도 함수가 한다.
 3. `service.py`의 `Ledger`는 등록된 카테고리인지 확인하고 검색·변경·합계를 처리한다. 월별 요약은 거래 목록 대신 합계와 카테고리별 합계만 남긴다.
 4. `repository.py`의 `iter_transactions(path) -> Iterator[Transaction]`은 `yield`에서 한 건씩 넘기고 다음 요청까지 멈춘다. 쓰는 쪽에서 날짜순으로 병합해 두므로 `list --limit 5`는 여섯 번째 줄의 UTF-8 디코딩이나 거래 검증까지 진행하지 않는다. 대신 단건을 바꿀 때도 파일을 다시 써야 한다.
@@ -141,6 +173,8 @@ CSV에는 거래 ID, 예산, 카테고리 목록이 들어가지 않는다. **�
 쓰는 쪽의 `atomic_text`도 같은 구조다. 예를 들어 거래를 수정하다가 임시 파일 쓰기에 실패하면 `os.replace`까지 도달하지 않고 `finally`에서 임시 파일만 지운다. 다음 조회에는 수정 전 거래가 그대로 보인다.
 
 ## 테스트
+
+**직접 확인할 항목:** 위 예제로 첫 거래를 입력하고 목록, 월별 요약, CSV 내보내기와 삭제 결과를 확인한다.
 
 테스트는 실제 가계부가 아닌 임시 폴더에서 실행한다.
 
