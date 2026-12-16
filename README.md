@@ -71,6 +71,10 @@ cat "$DEMO_DIR/feb.csv"
 
 삭제 후 목록에는 `데이터 없음`이 표시되고, 앞서 내보낸 CSV에는 거래 한 건이 그대로 남는다.
 
+위 예제를 처음부터 끝까지 실행한 화면이다. 터미널이 CSV를 표로 보여 줘서 `tags` 칸의 따옴표는 화면에 보이지 않는다.
+
+![README 예제 실행 화면](docs/assets/readme-example-run.png)
+
 ## 조회와 변경
 
 `python -m budget_app --help`로 전체 명령을 확인한다. 개별 명령과 하위 명령에도 `--help`를 붙일 수 있다. 아래 예시는 기본 폴더 `./data`를 사용한다. 앞서 만든 임시 폴더를 계속 쓰려면 `budget_app` 바로 뒤에 `--data-dir "$DEMO_DIR"`를 넣는다.
