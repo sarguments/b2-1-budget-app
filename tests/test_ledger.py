@@ -328,6 +328,138 @@ class CsvExchange(Sandbox):
             self.cli("export", "--out", self.data / file, "--month", "2024-02", error=True)
         self.assertEqual(self.snapshot(), before)
 
+    def test_export_preserves_storage_in_another_ledger(self):
+        self.add()
+        other = self.root / "다른 가계부"
+        self.cli("--data-dir", other, "add", stdin="2024-02-01\nincome\nsalary\n900\n\n\n")
+        self.cli("--data-dir", other, "budget", "set", "--month", "2024-02", "--amount", "500")
+        before = {name: (other / name).read_bytes() for name in FILES}
+        source = self.snapshot()
+        for name in sorted(FILES):
+            with self.subTest(name=name):
+                self.cli("export", "--out", other / name, "--month", "2024-02", error=True)
+        self.assertEqual({p.name: p.read_bytes() for p in other.iterdir()}, before)
+        self.assertEqual(self.snapshot(), source)
+
+    def test_export_rejects_reserved_names_before_creation(self):
+        self.add()
+        for name in sorted(FILES):
+            target = self.root / name.upper()
+            with self.subTest(name=target.name):
+                self.cli("export", "--out", target, "--month", "2024-02", error=True)
+                self.assertFalse(target.exists())
+
+    def test_reserved_export_does_not_initialize_new_data_dir(self):
+        for name in sorted(FILES):
+            with self.subTest(name=name):
+                directory = self.root / ("new-" + name)
+                message = self.cli("--data-dir", directory, "export", "--out", directory / name,
+                                   "--month", "2024-02", error=True)
+                self.assertIn("저장 파일", message)
+                self.assertFalse(directory.exists())
+
+    def test_export_preserves_empty_categories_hardlink_before_initialization(self):
+        self.data.mkdir()
+        categories = self.data / "categories.jsonl"
+        categories.touch()
+        alias = self.root / "alias.csv"
+        alias.hardlink_to(categories)
+        before = categories.stat()
+        message = self.cli("export", "--out", alias, "--month", "2024-02", error=True)
+        self.assertIn("저장 파일", message)
+        self.assertEqual(list(self.data.iterdir()), [categories])
+        self.assertTrue(alias.samefile(categories))
+        self.assertEqual(categories.stat().st_ino, before.st_ino)
+        self.assertEqual(categories.stat().st_nlink, before.st_nlink)
+        self.assertEqual(categories.read_bytes(), b"")
+        self.assertEqual(alias.read_bytes(), b"")
+
+    def test_export_preserves_empty_categories_symlink_before_initialization(self):
+        for form in ("alias", "reserved_alias", "storage_symlink"):
+            with self.subTest(form=form):
+                folder = self.root / form
+                directory = folder / "data"
+                directory.mkdir(parents=True)
+                alias = folder / ("budgets.jsonl" if form == "reserved_alias" else "alias.csv")
+                alias.touch()
+                categories = directory / "categories.jsonl"
+                categories.symlink_to(alias)
+                before_link = categories.lstat()
+                before_output = alias.stat()
+                target = categories if form == "storage_symlink" else alias
+                message = self.cli("--data-dir", directory, "export", "--out", target,
+                                   "--month", "2024-02", error=True)
+                self.assertIn("저장 파일", message)
+                self.assertEqual(list(directory.iterdir()), [categories])
+                self.assertTrue(categories.is_symlink())
+                self.assertEqual(categories.readlink(), alias)
+                self.assertEqual(categories.lstat().st_ino, before_link.st_ino)
+                self.assertEqual(alias.stat().st_ino, before_output.st_ino)
+                self.assertEqual(categories.read_bytes(), b"")
+                self.assertEqual(alias.read_bytes(), b"")
+
+    def test_normal_export_initializes_new_data_dir(self):
+        output = self.data / "first-export"
+        self.assertFalse(self.data.exists())
+        self.assertIn("0건", self.cli("export", "--out", output, "--month", "2024-02"))
+        self.assertEqual({p.name for p in self.data.iterdir()}, FILES | {output.name})
+        self.assertIn("food", self.cli("category", "list"))
+        self.assertEqual(output.read_text(encoding="utf-8").splitlines(), [",".join(HEADER)])
+
+    def test_direct_export_rejects_reserved_name_and_link(self):
+        from budget_app.exchange import export_csv
+        from budget_app.repository import LedgerFiles
+        from budget_app.service import Ledger
+
+        ledger = Ledger(LedgerFiles(self.data))
+        before = self.snapshot()
+        reserved = self.root / "TRANSACTIONS.JSONL"
+        alias = self.root / "alias.csv"
+        alias.hardlink_to(self.tx)
+        for target in (reserved, alias):
+            with self.subTest(target=target.name):
+                with self.assertRaisesRegex(ValueError, "저장 파일"):
+                    export_csv(target, ledger, month="2024-02", start=None, end=None)
+        self.assertFalse(reserved.exists())
+        self.assertTrue(alias.samefile(self.tx))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_export_preserves_links_and_storage_in_linked_folder(self):
+        self.add()
+        before = self.snapshot()
+        hard = self.root / "hard.csv"
+        hard.hardlink_to(self.tx)
+        other = self.root / "other"
+        self.cli("--data-dir", other, "list")
+        linked = self.root / "linked"
+        linked.symlink_to(other, target_is_directory=True)
+        symbolic = self.root / "alias.csv"
+        symbolic.symlink_to(other / "categories.jsonl")
+        original = symbolic.read_bytes()
+        dangling = self.root / "missing.csv"
+        dangling.symlink_to(other / "missing.csv")
+        for target in (hard, symbolic, dangling, linked / "categories.jsonl"):
+            with self.subTest(target=target.name):
+                self.cli("export", "--out", target, "--month", "2024-02", error=True)
+        self.assertTrue(hard.samefile(self.tx))
+        self.assertTrue(symbolic.is_symlink())
+        self.assertTrue(dangling.is_symlink())
+        self.assertFalse(dangling.exists())
+        self.assertEqual(symbolic.read_bytes(), original)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_export_accepts_csv_and_extensionless_names(self):
+        self.add()
+        for name in ("transactions.csv", "transactions"):
+            target = self.root / name
+            with self.subTest(name=name):
+                target.write_bytes(b"old")
+                self.assertIn("1건", self.cli("export", "--out", target, "--month", "2024-02"))
+                with target.open(encoding="utf-8", newline="") as stream:
+                    self.assertEqual(list(csv.reader(stream)), [
+                        HEADER, ["2024-02-29", "expense", "food", "300", "점심", "meal,회사"],
+                    ])
+
     def test_failed_import_is_atomic_and_reports_bad_row(self):
         self.add()
         before = self.snapshot()

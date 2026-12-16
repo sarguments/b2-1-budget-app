@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from .arguments import PROMPTS, build_parser
-from .exchange import COLUMNS, export_csv, import_csv
+from .exchange import COLUMNS, export_csv, import_csv, validate_export_target
 from .model import Transaction, positive
-from .repository import LedgerFiles
+from .repository import LedgerFiles, ledger_paths
 from .service import Ledger, Summary
 
 
@@ -92,14 +92,18 @@ def category_command(ledger: Ledger, args: argparse.Namespace) -> None:
 def main() -> None:
     """입력 인자를 해석하고 해당 가계부 명령을 실행한다"""
     args = build_parser().parse_args()
-    ledger = Ledger(LedgerFiles(getattr(args, "data_dir", Path("data"))))
+    data_dir = getattr(args, "data_dir", Path("data"))
+    if args.command == "export":
+        # 초기화가 파일을 만들거나 빈 카테고리 파일의 링크를 교체하기 전에 출력 경로를 검사한다
+        validate_export_target(args.out, ledger_paths(data_dir))
+    ledger = Ledger(LedgerFiles(data_dir))
     if args.command == "category":
         category_command(ledger, args)
     elif args.command == "add":
         fields = {key: input(f"{label}: ") for key, label in PROMPTS.items()}
         show_line(f"[저장 완료] id={ledger.add(fields)}")
     elif args.command == "list":
-        # islice는 요청한 건수에서 멈추므로 다음 거래까지 읽거나 검증하지 않는다.
+        # islice는 요청한 건수에서 멈추므로 다음 거래까지 읽거나 검증하지 않는다
         show_transactions(islice(ledger.transactions(), positive(args.limit, "개수")))
     elif args.command == "search":
         show_transactions(ledger.search(start=args.start, end=args.end, kind=args.type,

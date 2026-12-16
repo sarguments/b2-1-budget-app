@@ -18,18 +18,18 @@ COLUMNS = ("date", "type", "category", "amount", "memo", "tags")
 BATCH_SIZE = 512
 
 
-# @contextmanager 덕분에 이 제너레이터를 with 문에서 쓸 수 있다.
+# @contextmanager 덕분에 이 제너레이터를 with 문에서 쓸 수 있다
 @contextmanager
 def open_csv(source: Path):
-    """내보낸 긴 필드도 읽을 수 있게 이 파일을 읽는 동안만 CSV 제한을 늘린다."""
+    """내보낸 긴 필드도 읽을 수 있게 이 파일을 읽는 동안만 CSV 제한을 늘린다"""
     with source.open(encoding="utf-8-sig", newline="") as stream:
         previous = csv.field_size_limit()
-        # CSV 쓰기에는 필드 길이 제한이 없어도 읽을 때는 긴 메모가 거부될 수 있다.
-        # UTF-8에서는 파일 전체 바이트 수가 가장 긴 필드의 문자 수보다 작을 수 없다.
-        # 이 제한은 다른 CSV 읽기에도 적용되므로 오류가 나도 finally에서 복원한다.
+        # CSV 쓰기에는 필드 길이 제한이 없어도 읽을 때는 긴 메모가 거부될 수 있다
+        # UTF-8에서는 파일 전체 바이트 수가 가장 긴 필드의 문자 수보다 작을 수 없다
+        # 이 제한은 다른 CSV 읽기에도 적용되므로 오류가 나도 finally에서 복원한다
         csv.field_size_limit(max(previous, os.fstat(stream.fileno()).st_size))
         try:
-            # with 블록에 파일을 한 번 넘기고 멈춘다. 블록에서 예외가 나도 아래 finally가 실행된다.
+            # with 블록에 파일을 한 번 넘기고 멈춘다. 블록에서 예외가 나도 아래 finally가 실행된다
             yield stream
         finally:
             csv.field_size_limit(previous)
@@ -61,7 +61,7 @@ def import_csv(source: Path, ledger: Ledger) -> int:
 
         rows = csv_transactions(source, ledger)
         count = parts = 0
-        # islice는 현재 위치에서 최대 512건만 꺼낸다. := 로 저장한 묶음이 비면 반복을 끝낸다.
+        # islice는 현재 위치에서 최대 512건만 꺼낸다. := 로 저장한 묶음이 비면 반복을 끝낸다
         while batch := list(islice(rows, BATCH_SIZE)):
             batch.sort(key=attrgetter("date"), reverse=True)
             write_transactions(part(parts), batch)
@@ -81,9 +81,23 @@ def import_csv(source: Path, ledger: Ledger) -> int:
         return count
 
 
+def validate_export_target(target: Path, storage: tuple[Path, Path, Path]) -> None:
+    """파일을 변경하지 않고 CSV 출력 경로가 예약 이름이나 저장 파일의 링크인지 검사한다"""
+    if target.is_symlink() or (target.exists() and any(
+        path.exists() and target.samefile(path) for path in storage
+    )):
+        raise ValueError("저장 파일이나 링크는 덮어쓸 수 없습니다. 다른 CSV 경로를 지정하세요.")
+
+    # samefile은 현재 가계부와만 비교한다. 다른 가계부도 보호하려고 입력 경로와 실제 경로의 파일 이름을 검사한다
+    reserved_names = {path.name.casefold() for path in storage}
+    resolved = Path(os.path.realpath(target))
+    if target.name.casefold() in reserved_names or resolved.name.casefold() in reserved_names:
+        raise ValueError("가계부 저장 파일 이름은 사용할 수 없습니다. 다른 CSV 파일 이름을 지정하세요.")
+
+
 def export_csv(target: Path, ledger: Ledger, *, month: str | None,
                start: str | None, end: str | None) -> int:
-    """조회 기간의 거래를 CSV로 저장해 건수를 반환한다. 원본 저장 파일과 링크는 덮어쓰지 않는다"""
+    """조회 기간의 거래를 CSV로 저장해 건수를 반환한다. 저장 파일 이름과 심볼릭 링크는 출력에 쓸 수 없다"""
     if month is not None:
         if start is not None or end is not None:
             raise ValueError("--month와 기간 옵션은 함께 사용할 수 없습니다.")
@@ -91,10 +105,7 @@ def export_csv(target: Path, ledger: Ledger, *, month: str | None,
         raise ValueError("--month 또는 --from과 --to를 함께 지정하세요.")
 
     files = ledger.files
-    if target.is_symlink() or (target.exists() and any(
-        target.samefile(p) for p in (files.transactions, files.budgets, files.categories)
-    )):
-        raise ValueError("저장 파일이나 링크는 덮어쓸 수 없습니다. 다른 CSV 경로를 지정하세요.")
+    validate_export_target(target, (files.transactions, files.categories, files.budgets))
 
     count = 0
     with atomic_text(target) as out:
