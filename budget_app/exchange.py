@@ -1,4 +1,4 @@
-"""CSV 거래를 가져오고 내보낸다. 가져올 때는 거래를 묶음으로 나눠 처리한다"""
+"""CSV의 각 행을 거래 객체로 바꿔 가져오고, 거래를 CSV 행으로 내보낸다. 가져올 때는 거래를 묶음으로 나눠 처리한다"""
 
 import csv
 import os
@@ -53,7 +53,7 @@ def csv_transactions(source: Path, ledger: Ledger) -> Iterator[Transaction]:
 
 
 def import_csv(source: Path, ledger: Ledger) -> int:
-    """CSV 거래를 묶음으로 나눠 날짜 최신순으로 정렬한 뒤, 묶음을 둘씩 합쳐 저장하고 가져온 건수를 반환한다"""
+    """CSV에서 읽은 거래를 512건씩 나눠 최신순으로 정렬한 뒤, 둘씩 합쳐 저장하고 가져온 건수를 반환한다"""
     with TemporaryDirectory(dir=ledger.files.directory) as folder:
         def part(index: int) -> Path:
             """가져오기 작업 중 정렬 묶음 하나를 저장할 임시 경로를 반환한다"""

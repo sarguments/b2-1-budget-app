@@ -46,6 +46,7 @@ def category_name(name: str) -> str:
 # dataclass가 필드로 생성자를 만들고, frozen=True는 검증을 마친 거래의 필드 재할당을 막는다.
 @dataclass(frozen=True)
 class Transaction:
+    """가계부에 적는 수입 또는 지출 한 건. 주석에 나오는 '거래'는 이 객체를 말한다"""
     id: str
     date: str
     type: str
@@ -74,6 +75,7 @@ class Transaction:
     @classmethod
     def from_fields(cls, fields: Mapping[str, str], tx_id: str | None = None) -> "Transaction":
         """문자열 입력을 저장 가능한 정수와 태그 묶음으로 바꾼다"""
+        # 여기서 거래가 만들어지면 __post_init__ 검사가 자동으로 실행된다
         return cls(
             id=tx_id if tx_id is not None else f"TX-{uuid4().hex}",
             date=fields["date"].strip(),

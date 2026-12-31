@@ -24,7 +24,7 @@ def atomic_text(target: Path) -> Iterator[TextIO]:
             yield out
             out.flush()
             os.fsync(out.fileno())
-        # 같은 파일 시스템에서 완성된 파일로 한 번에 바꿔 독자가 중간 상태를 읽지 않게 한다
+        # 같은 파일 시스템에서 완성된 파일로 한 번에 바꾼다. 그래서 쓰다 만 파일이 읽힐 일이 없다
         os.replace(tmp.name, target)
     finally:
         Path(tmp.name).unlink(missing_ok=True)
@@ -70,6 +70,7 @@ def iter_transactions(path: Path) -> Iterator[Transaction]:
         except (TypeError, ValueError) as exc:
             raise ValueError(f"{path.name} {number}행: 거래 필드를 확인하세요. {exc}") from exc
         previous = tx.date
+        # 한 건을 넘기고 멈춘다. 다음 요청이 오면 여기서 이어 간다
         yield tx
 
 
@@ -126,6 +127,6 @@ class LedgerFiles:
         return budgets
 
     def save_budgets(self, budgets: dict[str, int]) -> None:
-        """매월의 예산 전체를 월 순서대로 저장한다"""
+        """모든 달의 예산을 월 순서대로 저장한다"""
         rows = ({"month": m, "amount": a} for m, a in sorted(budgets.items()))
         write_jsonl(self.budgets, rows)

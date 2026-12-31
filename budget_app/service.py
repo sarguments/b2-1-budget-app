@@ -12,7 +12,7 @@ from .repository import LedgerFiles, iter_transactions, write_transactions
 
 def newest_first(first: Iterable[Transaction],
                  second: Iterable[Transaction]) -> Iterator[Transaction]:
-    """이미 정렬된 두 입력을 병합한다. 같은 날짜면 첫 번째 입력을 먼저 낸다"""
+    """이미 정렬된 두 입력을 병합한다. 날짜가 같으면 첫 번째 입력의 거래가 먼저 나온다"""
     return merge(first, second, key=attrgetter("date"), reverse=True)
 
 
@@ -103,6 +103,7 @@ class Ledger:
         old = next((tx for tx in self.transactions() if tx.id == tx_id), None)
         if old is None:
             raise ValueError("없는 거래 ID입니다. list로 ID를 확인하세요.")
+        # 같은 항목이 있으면 뒤쪽 changes 값이 이긴다. 그래서 지정한 값만 바뀐다
         updated = self.parse({**old.fields(), **changes}, tx_id)
         rows = newest_first([updated], self._except_id(tx_id))
         write_transactions(self.files.transactions, rows)
